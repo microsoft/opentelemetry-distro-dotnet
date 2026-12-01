@@ -1,4 +1,8 @@
 #nullable enable
+*REMOVED*Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters.Agent365ExporterOptions.MaxPayloadBytes.get -> long
+*REMOVED*Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters.Agent365ExporterOptions.MaxPayloadBytes.set -> void
+*REMOVED*Microsoft.OpenTelemetry.Agent365Options.MaxPayloadBytes.get -> long
+*REMOVED*Microsoft.OpenTelemetry.Agent365Options.MaxPayloadBytes.set -> void
 Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes.ExecuteToolScope.RecordProcessExitCode(int exitCode) -> void
 *REMOVED*Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes.OpenTelemetryScope.OpenTelemetryScope(string! operationName, string! activityName, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.AgentDetails! agentDetails, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.SpanDetails? spanDetails = null, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.UserDetails? userDetails = null) -> void
 Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes.OpenTelemetryScope.OpenTelemetryScope(string! operationName, string! activityName, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.AgentDetails! agentDetails, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Request? request, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.SpanDetails? spanDetails = null, Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.UserDetails? userDetails = null) -> void

@@ -279,6 +279,15 @@ public sealed class Agent365ExporterTests
             .Which.Activities.Should().ContainSingle().Which.Should().BeSameAs(inferenceSpan);
     }
 
+    [DataTestMethod]
+    [DataRow(typeof(Agent365ExporterOptions))]
+    [DataRow(typeof(global::Microsoft.OpenTelemetry.Agent365Options))]
+    public void Agent365Options_DoNotExposePayloadSizeConfiguration(Type optionsType)
+    {
+        optionsType.GetProperty("MaxPayloadBytes", BindingFlags.Public | BindingFlags.Instance)
+            .Should().BeNull("the batch payload target is an internal exporter policy");
+    }
+
     [TestMethod]
     public void Agent365ExporterOptions_DefaultBatchingParameters_AreSet()
     {

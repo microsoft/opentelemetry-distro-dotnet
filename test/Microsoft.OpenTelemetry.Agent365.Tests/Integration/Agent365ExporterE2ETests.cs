@@ -427,9 +427,9 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tests.IntegrationTests
             this._receivedRequest = false;
             this._receivedContent = null;
 
-            // Create a sample text file >250KB and base64 encode it
+            // Base64 encoding 1 MiB produces a payload above the 1.25 MiB span threshold.
             var tempFile = Path.GetTempFileName();
-            var fileBytes = new byte[300 * 1024]; // 300KB
+            var fileBytes = new byte[1024 * 1024];
             new Random(42).NextBytes(fileBytes);
             await File.WriteAllBytesAsync(tempFile, fileBytes);
             var base64 = Convert.ToBase64String(await File.ReadAllBytesAsync(tempFile));
