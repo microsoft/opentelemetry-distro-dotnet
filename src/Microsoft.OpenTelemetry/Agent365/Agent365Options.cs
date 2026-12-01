@@ -110,8 +110,9 @@ public class Agent365Options
     }
 
     /// <summary>
-    /// Upper bound on HTTP request body size in bytes used by per-request payload chunking.
-    /// Default is 900,000 bytes.
+    /// Target upper bound on estimated HTTP request body size in bytes used by per-request
+    /// payload chunking. Actual serialized size can vary due to JSON/envelope overhead.
+    /// Default is 2,097,152 bytes (2 MiB).
     /// </summary>
     public long MaxPayloadBytes
     {

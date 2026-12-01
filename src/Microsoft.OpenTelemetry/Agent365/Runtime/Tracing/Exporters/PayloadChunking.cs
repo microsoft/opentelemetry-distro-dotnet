@@ -12,11 +12,9 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
     /// <summary>
     /// Heuristic span size estimation and byte-level chunking for OTLP/HTTP JSON payloads.
     ///
-    /// The Agent 365 OTLP traces endpoint enforces a 1 MB request body limit. Per-span
-    /// truncation (250 KB cap inside <see cref="Common.ExportFormatter"/>) prevents any
-    /// single span from being too large; this class provides the second layer of defense
-    /// at the batch level by splitting batches into sub-batches whose cumulative estimated
-    /// size stays under <see cref="Agent365ExporterOptions.MaxPayloadBytes"/>.
+    /// Per-span truncation uses a 1.25 MiB threshold inside <see cref="Common.ExportFormatter"/>.
+    /// This class splits batches into sub-batches whose cumulative estimated size stays
+    /// under <see cref="Agent365ExporterOptions.MaxPayloadBytes"/> (2 MiB by default).
     /// </summary>
     public static class PayloadChunking
     {

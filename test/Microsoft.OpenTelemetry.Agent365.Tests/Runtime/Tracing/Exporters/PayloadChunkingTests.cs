@@ -120,6 +120,29 @@ public sealed class PayloadChunkingTests
     // -----------------------------------------------------------------------
 
     [TestMethod]
+    public void ChunkBySize_DefaultPayloadLimit_AllowsLargerBatchesAndSplitsAboveTwoMiB()
+    {
+        var activities = Enumerable.Range(0, 3)
+            .Select(i => CreateActivity($"span-{i}", new Dictionary<string, object?>
+            {
+                ["gen_ai.tool.call.arguments"] = new string('x', 700 * 1024)
+            }))
+            .ToList();
+
+        var chunks = PayloadChunking.ChunkBySize(
+            activities,
+            PayloadChunking.EstimateActivityBytes,
+            new Agent365ExporterOptions().MaxPayloadBytes);
+
+        chunks.Select(chunk => chunk.Count).Should().Equal(2, 1);
+        chunks.SelectMany(chunk => chunk).Should().Equal(activities);
+        foreach (var chunk in chunks)
+        {
+            chunk.Sum(PayloadChunking.EstimateActivityBytes).Should().BeLessOrEqualTo(2 * 1024 * 1024);
+        }
+    }
+
+    [TestMethod]
     public void ChunkBySize_EmptyInput_ReturnsEmptyOutput()
     {
         var result = PayloadChunking.ChunkBySize(Array.Empty<int>(), x => x, 900_000);

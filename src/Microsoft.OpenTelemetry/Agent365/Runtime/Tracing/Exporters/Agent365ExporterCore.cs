@@ -258,9 +258,8 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
                     continue;
                 }
 
-                // Split the per-identity batch into byte-size chunks under MaxPayloadBytes.
-                // Per-span truncation already caps individual spans at 250 KB; this provides
-                // batch-level enforcement of the 1 MB server limit.
+                // Split the per-identity batch by estimated size under MaxPayloadBytes
+                // (2 MiB by default), complementing the 1.25 MiB span truncation threshold.
                 var chunks = PayloadChunking.ChunkBySize(
                     activities,
                     PayloadChunking.EstimateActivityBytes,

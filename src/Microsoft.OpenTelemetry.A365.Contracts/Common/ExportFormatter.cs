@@ -21,7 +21,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Common
 
     public class ExportFormatter
     {
-        private const int MaxSpanSizeBytes = 250 * 1024;
+        private const int MaxSpanSizeBytes = 1280 * 1024;
         private static readonly string[] LargePayloadAttributeKeys = new[]
         {
             OpenTelemetryConstants.GenAiToolArgumentsKey,
