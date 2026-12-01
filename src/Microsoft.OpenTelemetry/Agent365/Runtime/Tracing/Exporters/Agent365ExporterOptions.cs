@@ -107,13 +107,6 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
         public int MaxExportBatchSize { get; set; } = 512;
 
         /// <summary>
-        /// Target upper bound on estimated HTTP request body size in bytes used by per-request
-        /// payload chunking. Actual serialized size can vary due to JSON/envelope overhead.
-        /// Default is 2,097,152 bytes (2 MiB).
-        /// </summary>
-        public long MaxPayloadBytes { get; set; } = 2 * 1024 * 1024;
-
-        /// <summary>
         /// When true, disables the on-disk store-and-forward pipeline: undeliverable exports are dropped
         /// instead of being persisted for later replay, and no background replay loop is started.
         /// When false (default), the exporter persists failed/deferred exports and drains them on a

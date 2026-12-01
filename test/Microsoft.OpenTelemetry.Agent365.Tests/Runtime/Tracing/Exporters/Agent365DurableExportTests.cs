@@ -54,7 +54,7 @@ public sealed class Agent365DurableExportTests
         return gate;
     }
 
-    private static Activity CreateActivity(string? agenticUserId = null, string tenantId = "tenant-1", string agentId = "agent-1")
+    private static Activity CreateActivity(string? agenticUserId = null, string tenantId = "tenant-1", string agentId = "agent-1", int payloadSize = 0)
     {
         using var listener = new ActivityListener
         {
@@ -75,6 +75,8 @@ public sealed class Agent365DurableExportTests
         activity.SetTag(OpenTelemetryConstants.GenAiAgentIdKey, agentId);
         if (!string.IsNullOrEmpty(agenticUserId))
             activity.SetTag(OpenTelemetryConstants.AgentAUIDKey, agenticUserId);
+        if (payloadSize > 0)
+            activity.SetTag(OpenTelemetryConstants.GenAiToolArgumentsKey, new string('x', payloadSize));
         activity.Stop();
         return activity;
     }
@@ -83,7 +85,6 @@ public sealed class Agent365DurableExportTests
         Agent365ExporterCore core,
         IEnumerable<Activity> activities,
         Func<HttpRequestMessage, Task<HttpResponseMessage>> sendAsync,
-        long maxPayloadBytes = 900_000,
         Func<string, string, Task<string?>>? tokenResolver = null,
         CancellationToken cancellationToken = default)
     {
@@ -91,8 +92,7 @@ public sealed class Agent365DurableExportTests
         var options = new Agent365ExporterOptions
         {
             DomainResolver = _ => "api.example.com",
-            TokenResolver = (_, _) => Task.FromResult<string?>("test-token"),
-            MaxPayloadBytes = maxPayloadBytes
+            TokenResolver = (_, _) => Task.FromResult<string?>("test-token")
         };
         return await core.ExportBatchCoreAsync(
             groups: groups,
@@ -455,20 +455,23 @@ public sealed class Agent365DurableExportTests
     [TestMethod]
     public async Task RetryableFirstChunkPersistsCurrentAndRemainingChunks()
     {
-        // Three same-identity spans forced into three separate chunks (MaxPayloadBytes = 1, each
-        // span's estimate far exceeds it, so ChunkBySize yields one span per chunk).
+        // Each span fits under the 1.25 MiB truncation threshold, but two exceed the 2 MiB batch target.
         var storage = new FakeStorage();
         var sends = 0;
 
         var result = await ExportActivitiesAsync(
             CreateCore(storage: storage),
-            new[] { CreateActivity(), CreateActivity(), CreateActivity() },
+            new[]
+            {
+                CreateActivity(payloadSize: 1100 * 1024),
+                CreateActivity(payloadSize: 1100 * 1024),
+                CreateActivity(payloadSize: 1100 * 1024)
+            },
             _ =>
             {
                 sends++;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-            },
-            maxPayloadBytes: 1);
+            });
 
         // The first chunk is sent once and returns a retryable status: it is persisted and the gate
         // enters backoff. The two remaining chunks are then persisted without any further network call.
@@ -565,13 +568,17 @@ public sealed class Agent365DurableExportTests
 
         var result = await ExportActivitiesAsync(
             CreateCore(storage: storage),
-            new[] { CreateActivity(), CreateActivity(), CreateActivity() },
+            new[]
+            {
+                CreateActivity(payloadSize: 1100 * 1024),
+                CreateActivity(payloadSize: 1100 * 1024),
+                CreateActivity(payloadSize: 1100 * 1024)
+            },
             _ =>
             {
                 sends++;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
-            },
-            maxPayloadBytes: 1);
+            });
 
         result.Should().Be(ExportResult.Failure);
         sends.Should().Be(1);
@@ -699,14 +706,17 @@ public sealed class Agent365DurableExportTests
 
         Func<Task> act = () => ExportActivitiesAsync(
             CreateCore(storage: storage),
-            new[] { CreateActivity(), CreateActivity() },
+            new[]
+            {
+                CreateActivity(payloadSize: 1100 * 1024),
+                CreateActivity(payloadSize: 1100 * 1024)
+            },
             _ =>
             {
                 sends++;
                 cts.Cancel();
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             },
-            maxPayloadBytes: 1,
             cancellationToken: cts.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();

@@ -110,17 +110,6 @@ public class Agent365Options
     }
 
     /// <summary>
-    /// Target upper bound on estimated HTTP request body size in bytes used by per-request
-    /// payload chunking. Actual serialized size can vary due to JSON/envelope overhead.
-    /// Default is 2,097,152 bytes (2 MiB).
-    /// </summary>
-    public long MaxPayloadBytes
-    {
-        get => ExporterOptions.MaxPayloadBytes;
-        set => ExporterOptions.MaxPayloadBytes = value;
-    }
-
-    /// <summary>
     /// When true, disables the on-disk store-and-forward pipeline: undeliverable exports are dropped
     /// instead of being persisted for later replay, and no background replay loop is started.
     /// When false (default), failed/deferred exports are persisted and drained on a background cadence.

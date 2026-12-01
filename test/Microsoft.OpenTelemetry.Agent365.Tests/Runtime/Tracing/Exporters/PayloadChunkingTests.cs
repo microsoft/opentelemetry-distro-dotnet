@@ -120,7 +120,7 @@ public sealed class PayloadChunkingTests
     // -----------------------------------------------------------------------
 
     [TestMethod]
-    public void ChunkBySize_DefaultPayloadLimit_AllowsLargerBatchesAndSplitsAboveTwoMiB()
+    public void ChunkBySize_InternalPayloadLimit_AllowsLargerBatchesAndSplitsAboveTwoMiB()
     {
         var activities = Enumerable.Range(0, 3)
             .Select(i => CreateActivity($"span-{i}", new Dictionary<string, object?>
@@ -132,7 +132,7 @@ public sealed class PayloadChunkingTests
         var chunks = PayloadChunking.ChunkBySize(
             activities,
             PayloadChunking.EstimateActivityBytes,
-            new Agent365ExporterOptions().MaxPayloadBytes);
+            PayloadChunking.MaxPayloadBytes);
 
         chunks.Select(chunk => chunk.Count).Should().Equal(2, 1);
         chunks.SelectMany(chunk => chunk).Should().Equal(activities);

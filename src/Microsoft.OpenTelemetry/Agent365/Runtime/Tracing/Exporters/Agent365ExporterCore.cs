@@ -258,12 +258,12 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
                     continue;
                 }
 
-                // Split the per-identity batch by estimated size under MaxPayloadBytes
-                // (2 MiB by default), complementing the 1.25 MiB span truncation threshold.
+                // Split the per-identity batch by estimated size under the internal 2 MiB target,
+                // complementing the 1.25 MiB span truncation threshold.
                 var chunks = PayloadChunking.ChunkBySize(
                     activities,
                     PayloadChunking.EstimateActivityBytes,
-                    options.MaxPayloadBytes);
+                    PayloadChunking.MaxPayloadBytes);
 
                 if (chunks.Count > 1)
                 {

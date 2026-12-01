@@ -14,10 +14,12 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
     ///
     /// Per-span truncation uses a 1.25 MiB threshold inside <see cref="Common.ExportFormatter"/>.
     /// This class splits batches into sub-batches whose cumulative estimated size stays
-    /// under <see cref="Agent365ExporterOptions.MaxPayloadBytes"/> (2 MiB by default).
+    /// under the internal 2 MiB target. Actual serialized size can vary due to JSON/envelope overhead.
     /// </summary>
     public static class PayloadChunking
     {
+        internal const long MaxPayloadBytes = 2 * 1024 * 1024;
+
         /// <summary>
         /// Overhead constant for OTLP JSON span fixed fields
         /// (traceId, spanId, parentSpanId, kind, timestamps, status, scope wrapper, etc.).
