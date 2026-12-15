@@ -90,16 +90,15 @@ namespace Microsoft.Agents.A365.Observability.Hosting.Middleware
 
         private static UserDetails? DeriveUserDetails(ITurnContext turnContext)
         {
-            var from = turnContext.Activity?.From;
+            var from = turnContext.GetHumanCaller();
             if (from == null)
             {
                 return null;
             }
 
             return new UserDetails(
-                userId: from.Id ?? string.Empty,
-                userName: from.Name ?? string.Empty,
-                userEmail: from.AgenticUserId ?? string.Empty);
+                userId: from.AadObjectId,
+                userName: from.Name);
         }
 
         private static Channel? DeriveChannel(ITurnContext turnContext)

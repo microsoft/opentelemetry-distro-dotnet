@@ -2,12 +2,15 @@
 // Licensed under the MIT License.
 
 using FluentAssertions;
+using System.Diagnostics;
 using Microsoft.Agents.A365.Observability.Hosting.Middleware;
+using Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors;
 using Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes;
 using Microsoft.Agents.Builder;
 using Microsoft.Agents.Core.Models;
 using Moq;
 using global::OpenTelemetry;
+using global::OpenTelemetry.Trace;
 
 namespace Microsoft.Agents.A365.Observability.Hosting.Tests.Middleware;
 
@@ -205,11 +208,50 @@ public class BaggageTurnMiddlewareTests
         capturedChannelLink.Should().BeNull();
     }
 
+    [TestMethod]
+    [DataRow(null, null, "caller-aad")]
+    [DataRow(RoleTypes.User, null, "caller-aad")]
+    [DataRow(RoleTypes.AgenticUser, "agent-user-id", null)]
+    [DataRow(null, "agent-user-id", null)]
+    public async Task OnTurnAsync_DownstreamGenAiSpansOnlyReceiveHumanUserId(
+        string? role, string? agenticUserId, string? expectedUserId)
+    {
+        const string sourceName = "Experimental.Microsoft.Agents.AI.IdentityTest";
+        using var provider = Sdk.CreateTracerProviderBuilder()
+            .AddSource(sourceName)
+            .AddProcessor(new ActivityProcessor())
+            .Build();
+        using var source = new ActivitySource(sourceName);
+        var context = CreateTurnContext(from: new ChannelAccount
+        {
+            Id = "caller-id",
+            Name = "Caller",
+            AadObjectId = "caller-aad",
+            Role = role,
+            AgenticUserId = agenticUserId,
+        });
+        var previousUserId = Baggage.Current.GetBaggage(OpenTelemetryConstants.UserIdKey);
+
+        await new BaggageTurnMiddleware().OnTurnAsync(context, _ =>
+        {
+            Baggage.Current.GetBaggage(OpenTelemetryConstants.UserIdKey).Should().Be(expectedUserId);
+            using var span = source.StartActivity("chat", ActivityKind.Client, default(ActivityContext),
+                tags: new[] { new KeyValuePair<string, object?>(OpenTelemetryConstants.GenAiOperationNameKey, "chat") });
+            span.Should().NotBeNull();
+            span!.GetTagItem(OpenTelemetryConstants.UserIdKey).Should().Be(expectedUserId);
+            span.GetTagItem(OpenTelemetryConstants.GenAiAgentIdKey).Should().Be("agent-id");
+            return Task.CompletedTask;
+        });
+
+        Baggage.Current.GetBaggage(OpenTelemetryConstants.UserIdKey).Should().Be(previousUserId);
+    }
+
     private static ITurnContext CreateTurnContext(
         string activityType = "message",
         string? activityName = null,
         string? subChannel = null,
-        object? channelData = null)
+        object? channelData = null,
+        ChannelAccount? from = null)
     {
         var mockActivity = new Mock<IActivity>();
         mockActivity.Setup(a => a.Type).Returns(activityType);
@@ -218,7 +260,7 @@ public class BaggageTurnMiddlewareTests
             mockActivity.Setup(a => a.Name).Returns(activityName);
         }
         mockActivity.Setup(a => a.Text).Returns("Hello");
-        mockActivity.Setup(a => a.From).Returns(new ChannelAccount
+        mockActivity.Setup(a => a.From).Returns(from ?? new ChannelAccount
         {
             Id = "caller-id",
             Name = "Caller",
