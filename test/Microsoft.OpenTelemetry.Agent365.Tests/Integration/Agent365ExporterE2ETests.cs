@@ -498,6 +498,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tests.IntegrationTests
                 {
                     foundInvokeAgent = true;
                     // Should NOT be truncated
+                    attrs.GetProperty("a365.span.truncated").GetBoolean().Should().BeFalse();
                     var input = this.GetAttribute(attrs, "gen_ai.input.messages");
                     input.Should().StartWith("[");
                     input.Should().Contain("Agent input");
@@ -506,6 +507,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tests.IntegrationTests
                 {
                     foundExecuteTool = true;
                     // Should be truncated
+                    attrs.GetProperty("a365.span.truncated").GetBoolean().Should().BeTrue();
                     var args = this.GetAttribute(attrs, "gen_ai.tool.call.arguments");
                     args.Should().Be("TRUNCATED");
                 }
