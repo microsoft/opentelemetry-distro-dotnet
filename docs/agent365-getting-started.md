@@ -358,6 +358,8 @@ public class MyAgent : AgentApplication
 
 ## Baggage attributes
 
+Automatically derived `user.*` attributes describe the **human sender**, not the target agent or a calling agent. Turn-context enrichment (including `BaggageTurnMiddleware` and invoke-agent tags) and `OutputLoggingMiddleware` use `From.AadObjectId` for `user.id`, with no fallback to channel `From.Id` or `AgenticUserId`. A sender with `AgenticUserId`, `AgenticAppId`, or a non-human role is not mapped to `user.*`. An absent role is supported for human payloads such as Teams messages; an explicit role must be `user` (case-insensitive). The recipient's agentic role does not determine the sender's identity. Output middleware does not infer a human email address from agentic identity fields.
+
 Use `BaggageBuilder` to set contextual information that flows through all spans in a request. The SDK implements a `SpanProcessor` that copies all nonempty baggage entries to newly started spans without overwriting existing attributes.
 
 ```csharp
