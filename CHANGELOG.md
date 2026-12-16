@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Preserve start-time Agent365 baggage for automatic GenAI spans whose operation tags are populated after activity start, including Agent Framework agent and chat spans; this prevents tenant-based exporters from silently skipping them.
+- Add a standalone Agent Framework sample for the internal Agent365 1P exporter, with credential-free HTTP capture checks and opt-in live export.
 - Update `System.Text.Json` to 10.0.16 to address GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89 and unblock dependency auditing during builds.
 - Fix Agent365 turn-context enrichment and output middleware treating agent callers as human users. Automatically derived `user.id` now uses only a human sender's `AadObjectId`, never channel IDs or agentic identities; role-less human payloads remain supported.
 - Update test-only dependency `coverlet.collector` to 6.0.4, which bundles a patched System.Text.Json ([GHSA-8g4q-xg66-9fp4](https://github.com/advisories/GHSA-8g4q-xg66-9fp4)). Published packages are not affected.

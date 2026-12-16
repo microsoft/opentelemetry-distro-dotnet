@@ -13,6 +13,8 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
     /// </summary>
     public sealed class ActivityProcessor : BaseProcessor<Activity>
     {
+        private const string StartBaggageKey = "Microsoft.Agents.A365.ActivityProcessor.StartBaggage";
+
         private static readonly string[] AttributeKeys = new[]
         {
             OpenTelemetryConstants.GenAiAgentIdKey,
@@ -57,19 +59,54 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
         /// plus any custom baggage keys (set via <c>BaggageBuilder.CustomAttribute</c>) that are
         /// recorded in the <c>_internal.custom_keys</c> baggage entry. Any span with an
         /// allowlisted <c>gen_ai.operation.name</c> tag is processed; all other activities pass
-        /// through unmodified. Tags already set directly on the span take precedence over baggage.
+        /// through unmodified. For instrumentation that sets the operation after starting the
+        /// activity, baggage is captured here and applied at end. Tags already set directly
+        /// on the span take precedence over baggage.
         /// </summary>
         /// <param name="activity">The activity that is starting.</param>
         public override void OnStart(Activity activity)
         {
-            var operationName = activity.GetTagItem(OpenTelemetryConstants.GenAiOperationNameKey) as string;
-            if (string.IsNullOrEmpty(operationName) ||
-                !OpenTelemetryConstants.GenAiOperationNames.Contains(operationName!))
+            if (!HasGenAiOperation(activity))
             {
+                // Frameworks can add operation tags after StartActivity returns. Preserve
+                // the originating context rather than reading another tenant's baggage at end.
+                activity.SetCustomProperty(StartBaggageKey, Baggage.Current);
                 base.OnStart(activity);
                 return;
             }
 
+            ApplyBaggage(activity, Baggage.Current);
+            base.OnStart(activity);
+        }
+
+        /// <summary>
+        /// Applies the start-time baggage to spans identified as GenAI after activity start.
+        /// Activities that never acquire an eligible operation remain unmodified.
+        /// </summary>
+        /// <param name="activity">The activity that is ending.</param>
+        public override void OnEnd(Activity activity)
+        {
+            if (activity.GetCustomProperty(StartBaggageKey) is Baggage baggage)
+            {
+                activity.SetCustomProperty(StartBaggageKey, null);
+                if (HasGenAiOperation(activity))
+                {
+                    ApplyBaggage(activity, baggage);
+                }
+            }
+
+            base.OnEnd(activity);
+        }
+
+        private static bool HasGenAiOperation(Activity activity)
+        {
+            var operationName = activity.GetTagItem(OpenTelemetryConstants.GenAiOperationNameKey) as string;
+            return !string.IsNullOrEmpty(operationName) &&
+                OpenTelemetryConstants.GenAiOperationNames.Contains(operationName!);
+        }
+
+        private static void ApplyBaggage(Activity activity, Baggage baggage)
+        {
             // Set telemetry SDK attributes
             activity.CoalesceTag(OpenTelemetryConstants.TelemetrySdkNameKey, OpenTelemetryConstants.TelemetrySdkNameValue);
             activity.CoalesceTag(OpenTelemetryConstants.TelemetrySdkLanguageKey, OpenTelemetryConstants.TelemetrySdkLanguageValue);
@@ -77,7 +114,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
 
             foreach (var key in AttributeKeys)
             {
-                activity.CoalesceTag(key, Baggage.Current.GetBaggage(key));
+                activity.CoalesceTag(key, baggage.GetBaggage(key));
             }
 
             if (activity.OperationName == OpenTelemetryConstants.InvokeAgentOperationName ||
@@ -85,12 +122,12 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
             {
                 foreach (var key in InvokeAgentAttributeKeys)
                 {
-                    activity.CoalesceTag(key, Baggage.Current.GetBaggage(key));
+                    activity.CoalesceTag(key, baggage.GetBaggage(key));
                 }
             }
 
             // Coalesce any user-defined custom baggage keys onto every GenAI span.
-            var customKeys = Baggage.Current.GetBaggage(OpenTelemetryConstants.CustomBaggageKeysKey);
+            var customKeys = baggage.GetBaggage(OpenTelemetryConstants.CustomBaggageKeysKey);
             if (!string.IsNullOrEmpty(customKeys))
             {
                 foreach (var key in customKeys!.Split(','))
@@ -99,12 +136,10 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
                     if (trimmedKey.Length > 0 &&
                         !string.Equals(trimmedKey, OpenTelemetryConstants.CustomBaggageKeysKey, StringComparison.Ordinal))
                     {
-                        activity.CoalesceTag(trimmedKey, Baggage.Current.GetBaggage(trimmedKey));
+                        activity.CoalesceTag(trimmedKey, baggage.GetBaggage(trimmedKey));
                     }
                 }
             }
-
-            base.OnStart(activity);
         }
     }
 }

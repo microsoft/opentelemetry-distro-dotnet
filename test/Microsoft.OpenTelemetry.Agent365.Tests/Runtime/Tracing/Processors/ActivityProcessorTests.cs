@@ -19,6 +19,94 @@ public sealed class ActivityProcessorTests : ActivityTest
 {
     private const string ExternalSourceName = "System.Net.Http";
 
+    [TestMethod]
+    [DataRow("invoke_agent")]
+    [DataRow("chat")]
+    public void OnEnd_LateOperation_UsesStartBaggageAndPreservesExplicitTags(string operation)
+    {
+        const string sourceName = "ActivityProcessor.LateGenAiOperation";
+        using var provider = Sdk.CreateTracerProviderBuilder()
+            .AddSource(sourceName)
+            .AddProcessor(new ActivityProcessor())
+            .Build();
+        using var source = new ActivitySource(sourceName);
+        Activity activity;
+        using (new BaggageBuilder()
+            .TenantId("original-tenant")
+            .AgentId("baggage-agent")
+            .CustomAttribute("custom.start", "original-custom")
+            .Build())
+        {
+            activity = source.StartActivity("late operation")!;
+            activity.Should().NotBeNull();
+            activity.GetTagItem(TenantIdKey).Should().BeNull();
+            activity.SetTag(GenAiOperationNameKey, operation);
+            activity.SetTag(GenAiAgentIdKey, "explicit-agent");
+        }
+
+        using (new BaggageBuilder().TenantId("unrelated-tenant")
+            .CustomAttribute("custom.start", "unrelated-custom").Build())
+        {
+            activity.Stop();
+        }
+
+        using (activity)
+        {
+            activity.GetTagItem(TenantIdKey).Should().Be("original-tenant");
+            activity.GetTagItem("custom.start").Should().Be("original-custom");
+            activity.GetTagItem(GenAiAgentIdKey).Should().Be("explicit-agent");
+            activity.GetTagItem(TelemetrySdkNameKey).Should().Be(TelemetrySdkNameValue);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("not_a_genai_operation")]
+    public void OnEnd_NonGenAiActivity_DoesNotReceiveStartBaggage(string? operation)
+    {
+        const string sourceName = "ActivityProcessor.NonGenAiOperation";
+        using var provider = Sdk.CreateTracerProviderBuilder()
+            .AddSource(sourceName)
+            .AddProcessor(new ActivityProcessor())
+            .Build();
+        using var source = new ActivitySource(sourceName);
+        using var baggage = new BaggageBuilder().TenantId("tenant").Build();
+        using var activity = source.StartActivity("not GenAI")!;
+        activity.SetTag(GenAiOperationNameKey, operation);
+        activity.Stop();
+
+        activity.GetTagItem(TenantIdKey).Should().BeNull();
+        activity.GetTagItem(TelemetrySdkNameKey).Should().BeNull();
+    }
+
+    [TestMethod]
+    public void OnEnd_LateOperation_DoesNotAcquireTenantFromAnotherContext()
+    {
+        const string sourceName = "ActivityProcessor.NoInitialTenant";
+        using var provider = Sdk.CreateTracerProviderBuilder()
+            .AddSource(sourceName)
+            .AddProcessor(new ActivityProcessor())
+            .Build();
+        using var source = new ActivitySource(sourceName);
+        var previousBaggage = Baggage.Current;
+        try
+        {
+            Baggage.Current = default;
+            using var activity = source.StartActivity("late chat")!;
+            activity.SetTag(GenAiOperationNameKey, "chat");
+            using (new BaggageBuilder().TenantId("unrelated-tenant").Build())
+            {
+                activity.Stop();
+            }
+
+            activity.GetTagItem(TenantIdKey).Should().BeNull();
+        }
+        finally
+        {
+            Baggage.Current = previousBaggage;
+        }
+    }
+
     /// <summary>
     /// Activities from a non-Agent365Sdk source must pass through untouched even when
     /// Agent365 baggage is set in the ambient context.
