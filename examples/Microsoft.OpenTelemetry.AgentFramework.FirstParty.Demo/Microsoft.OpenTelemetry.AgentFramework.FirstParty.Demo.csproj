@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Microsoft.OpenTelemetry\Microsoft.OpenTelemetry.csproj" />
+    <ProjectReference Include="$(FirstPartyExporterProject)" Condition="'$(FirstPartyExporterProject)' != ''" />
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+  </ItemGroup>
+
+  <Target Name="ValidateFirstPartyExporterProject" BeforeTargets="CollectPackageReferences;PrepareForBuild">
+    <Error Condition="'$(FirstPartyExporterProject)' == '' Or !Exists('$(FirstPartyExporterProject)')"
+           Text="Set -p:FirstPartyExporterProject to the full path of Microsoft.Agent365.OpenTelemetry.CustomExporter.csproj in your approved 1P SDK checkout. This sample is intentionally not part of the public solution." />
+  </Target>
+</Project>

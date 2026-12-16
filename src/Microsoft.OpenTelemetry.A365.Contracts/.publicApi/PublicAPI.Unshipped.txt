@@ -385,6 +385,7 @@ Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Tools.ToolCallResu
 Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Tools.ToolPolicyDecision
 Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Tools.ToolPolicyDecision.Allow = 0 -> Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Tools.ToolPolicyDecision
 Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Tools.ToolPolicyDecision.Deny = 1 -> Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts.Tools.ToolPolicyDecision
+override Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors.ActivityProcessor.OnEnd(System.Diagnostics.Activity! activity) -> void
 override Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors.ActivityProcessor.OnStart(System.Diagnostics.Activity! activity) -> void
 static Microsoft.Agents.A365.Observability.Runtime.Common.ActivityExtensions.CoalesceTag(this System.Diagnostics.Activity! activity, string! key, params string?[]! values) -> void
 static Microsoft.Agents.A365.Observability.Runtime.Common.ActivityExtensions.GetAttributeOrBaggage(this System.Diagnostics.Activity! activity, string! key) -> string?
