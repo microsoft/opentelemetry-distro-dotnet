@@ -21,16 +21,9 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Common
 
     public class ExportFormatter
     {
-        private const int MaxSpanSizeBytes = 250 * 1024;
-        private static readonly string[] LargePayloadAttributeKeys = new[]
-        {
-            OpenTelemetryConstants.GenAiToolArgumentsKey,
-            OpenTelemetryConstants.GenAiToolCallResultKey,
-            OpenTelemetryConstants.GenAiInputMessagesKey,
-            OpenTelemetryConstants.GenAiOutputMessagesKey,
-            AutoInstrumentationConstants.GenAiInvocationInputKey,
-            AutoInstrumentationConstants.GenAiInvocationOutputKey
-        };
+        private const int MaxSpanSizeBytes = 1280 * 1024;
+        private const string TruncatedAttributeKey = "a365.span.truncated";
+        private const string TruncatedValue = "TRUNCATED";
 
         private readonly ILogger<ExportFormatter> _logger;
 
@@ -156,47 +149,91 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Common
         private OtlpSpan BuildOtlpSpanWithTruncation(Activity activity)
         {
             var span = BuildOtlpSpan(activity);
+            var attributes = span.Attributes ??= new Dictionary<string, object>();
+            attributes[TruncatedAttributeKey] = false;
 
-            if (span.Attributes == null)
-                return span;
-
-            // Check initial size
-            if (Encoding.UTF8.GetByteCount(SerializePayload(span)) <= MaxSpanSizeBytes)
-                return span;
-
-            // Gather key sizes
-            var keySizes = new List<(string Key, int Size, string? Value)>();
-            foreach (var key in LargePayloadAttributeKeys)
+            var originalSpanBytes = Encoding.UTF8.GetByteCount(SerializePayload(span));
+            var finalSpanBytes = originalSpanBytes;
+            var truncatedAttributes = new List<string>();
+            if (finalSpanBytes > MaxSpanSizeBytes)
             {
-                if (span.Attributes.TryGetValue(key, out var valueObj))
+                var candidates = new List<(Dictionary<string, object> Attributes, string Key, string Path, int Size)>();
+                foreach (var (prefix, attributeSet) in GetSpanAttributeSets(span))
                 {
-                    var value = valueObj as string;
-                    int size = !string.IsNullOrEmpty(value) ? Encoding.UTF8.GetByteCount(value) : 0;
-                    keySizes.Add((key, size, value));
-                    _logger?.LogInformation($"Activity '{activity.DisplayName}': Key '{key}' size = {size / 1024} KB.");
+                    foreach (var attribute in attributeSet)
+                    {
+                        if (ReferenceEquals(attributeSet, attributes) && attribute.Key == TruncatedAttributeKey)
+                            continue;
+
+                        var size = Encoding.UTF8.GetByteCount(SerializePayload(attribute.Value));
+                        candidates.Add((attributeSet, attribute.Key, prefix + attribute.Key, size));
+                        _logger.LogDebug(
+                            "Span {SpanId}: Key '{Key}' size = {SizeKB} KB.",
+                            span.SpanId, prefix + attribute.Key, size / 1024);
+                    }
+                }
+
+                var replacementBytes = Encoding.UTF8.GetByteCount(SerializePayload(TruncatedValue));
+                foreach (var candidate in candidates.Where(candidate => candidate.Size > replacementBytes).OrderByDescending(candidate => candidate.Size))
+                {
+                    if (finalSpanBytes <= MaxSpanSizeBytes)
+                        break;
+
+                    candidate.Attributes[candidate.Key] = TruncatedValue;
+                    if (truncatedAttributes.Count == 0)
+                    {
+                        attributes[TruncatedAttributeKey] = true;
+                        // Changing the JSON boolean from false to true saves one byte.
+                        finalSpanBytes--;
+                    }
+
+                    finalSpanBytes -= candidate.Size - replacementBytes;
+                    truncatedAttributes.Add(candidate.Path);
+                    _logger.LogDebug(
+                        "Truncated '{Key}' in span {SpanId} to reduce size. Previous size: {SizeKB} KB.",
+                        candidate.Path, span.SpanId, candidate.Size / 1024);
+                }
+
+                finalSpanBytes = Encoding.UTF8.GetByteCount(SerializePayload(span));
+                if (finalSpanBytes > MaxSpanSizeBytes)
+                {
+                    _logger.LogWarning(
+                        "Span {TraceId}/{SpanId} remains above the {MaxSpanBytes}-byte limit after attribute truncation: {FinalSpanBytes} bytes.",
+                        span.TraceId, span.SpanId, MaxSpanSizeBytes, finalSpanBytes);
                 }
             }
 
-            // Sort keys by size descending
-            var sorted = keySizes
-                .Where(k => !string.IsNullOrEmpty(k.Value) && k.Size > 0)
-                .OrderByDescending(k => k.Size)
-                .ToList();
-
-            foreach (var (key, size, _) in sorted)
-            {
-                span.Attributes[key] = "TRUNCATED";
-                _logger?.LogInformation($"Truncated '{key}' in activity '{activity.DisplayName}' to reduce size. Previous size: {size / 1024} KB.");
-
-                // Re-check size after each truncation
-                var json = SerializePayload(span);
-                if (Encoding.UTF8.GetByteCount(json) <= MaxSpanSizeBytes)
-                {
-                    break;
-                }
-            }
-
+            _logger.LogInformation(
+                "Span {TraceId}/{SpanId}: truncated={Truncated}; attributes={TruncatedAttributes}; original={OriginalSpanBytes} bytes; final={FinalSpanBytes} bytes.",
+                span.TraceId, span.SpanId, truncatedAttributes.Count > 0,
+                string.Join(", ", truncatedAttributes), originalSpanBytes, finalSpanBytes);
             return span;
+        }
+
+        private static IEnumerable<(string Prefix, Dictionary<string, object> Attributes)> GetSpanAttributeSets(OtlpSpan span)
+        {
+            if (span.Attributes != null)
+                yield return (string.Empty, span.Attributes);
+
+            if (span.Events != null)
+            {
+                for (var i = 0; i < span.Events.Count; i++)
+                {
+                    var attributes = span.Events[i].Attributes;
+                    if (attributes != null)
+                        yield return ($"events[{i}].", attributes);
+                }
+            }
+
+            if (span.Links != null)
+            {
+                for (var i = 0; i < span.Links.Count; i++)
+                {
+                    var attributes = span.Links[i].Attributes;
+                    if (attributes != null)
+                        yield return ($"links[{i}].", attributes);
+                }
+            }
         }
 
         private OtlpSpan BuildOtlpSpan(Activity activity)

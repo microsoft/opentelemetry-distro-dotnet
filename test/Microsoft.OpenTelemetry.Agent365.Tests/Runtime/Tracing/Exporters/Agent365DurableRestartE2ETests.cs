@@ -67,7 +67,6 @@ public sealed class Agent365DurableRestartE2ETests
         new()
         {
             DomainResolver = _ => "api.example.com",
-            MaxPayloadBytes = 900_000,
         };
 
     /// <summary>

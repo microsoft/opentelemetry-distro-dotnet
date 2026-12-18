@@ -205,7 +205,6 @@ public static class MicrosoftOpenTelemetryBuilderExtensions
             o.ScheduledDelayMilliseconds = options.Agent365.ScheduledDelayMilliseconds;
             o.ExporterTimeoutMilliseconds = options.Agent365.ExporterTimeoutMilliseconds;
             o.MaxExportBatchSize = options.Agent365.MaxExportBatchSize;
-            o.MaxPayloadBytes = options.Agent365.MaxPayloadBytes;
             o.DisableOfflineStorage = options.Agent365.DisableOfflineStorage;
             o.StorageDirectory = options.Agent365.StorageDirectory;
         }, effectiveInstrumentation);

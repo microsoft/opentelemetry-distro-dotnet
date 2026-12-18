@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **Breaking change:** Remove `MaxPayloadBytes` from `Agent365Options` and `Agent365ExporterOptions`. Agent365 now uses an internal 2 MiB estimated batch payload target instead of a configurable 900,000-byte default; remove any assignments to these properties when upgrading. Increase the span truncation threshold from 250 KiB to 1.25 MiB. The 512-span batch count default is unchanged.
+- Agent365 HTTP export now considers all span, event, and link attribute values for size-based truncation, including arrays. Each exported span includes the SDK-owned boolean `a365.span.truncated` and a structured Information log reporting its truncation status, trace/span IDs, changed attributes, and original/final serialized sizes. Shared resource attributes are unchanged; spans still above the threshold after attribute truncation generate a Warning.
 - Update `System.Text.Json` to 10.0.16 to address GHSA-jhxf-6qff-p2jg and GHSA-mr7c-36pq-2g89 and unblock dependency auditing during builds.
 - Fix Agent365 turn-context enrichment and output middleware treating agent callers as human users. Automatically derived `user.id` now uses only a human sender's `AadObjectId`, never channel IDs or agentic identities; role-less human payloads remain supported.
 - Update test-only dependency `coverlet.collector` to 6.0.4, which bundles a patched System.Text.Json ([GHSA-8g4q-xg66-9fp4](https://github.com/advisories/GHSA-8g4q-xg66-9fp4)). Published packages are not affected.
