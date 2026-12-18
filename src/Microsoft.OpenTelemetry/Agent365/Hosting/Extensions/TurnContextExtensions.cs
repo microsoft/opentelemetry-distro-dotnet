@@ -1,9 +1,11 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+using System;
 using System.Collections.Generic;
 using Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes;
 using Microsoft.Agents.Builder;
+using Microsoft.Agents.Core.Models;
 
 namespace Microsoft.Agents.A365.Observability.Hosting.Extensions
 {
@@ -16,12 +18,35 @@ namespace Microsoft.Agents.A365.Observability.Hosting.Extensions
         private const string O11yTraceIdKey = "O11yTraceId";
 
         /// <summary>
-        /// Extracts caller-related baggage key-value pairs from the provided turn context.
+        /// Extracts human caller-related baggage key-value pairs from the provided turn context.
         /// </summary>
         public static IEnumerable<KeyValuePair<string, object?>> GetCallerBaggagePairs(this ITurnContext turnContext)
         {
-            yield return new KeyValuePair<string, object?>(OpenTelemetryConstants.UserIdKey, turnContext.Activity?.From?.AadObjectId);
-            yield return new KeyValuePair<string, object?>(OpenTelemetryConstants.UserNameKey, turnContext.Activity?.From?.Name);
+            var from = turnContext.GetHumanCaller();
+            if (from == null)
+            {
+                yield break;
+            }
+
+            yield return new KeyValuePair<string, object?>(OpenTelemetryConstants.UserIdKey, from.AadObjectId);
+            yield return new KeyValuePair<string, object?>(OpenTelemetryConstants.UserNameKey, from.Name);
+        }
+
+        internal static ChannelAccount? GetHumanCaller(this ITurnContext turnContext)
+        {
+            var from = turnContext.Activity?.From;
+            if (from == null ||
+                !string.IsNullOrWhiteSpace(from.AgenticUserId) ||
+                !string.IsNullOrWhiteSpace(from.AgenticAppId))
+            {
+                return null;
+            }
+
+            // Teams human payloads can omit the role; an AAD object ID alone does not distinguish agents.
+            return string.IsNullOrWhiteSpace(from.Role) ||
+                string.Equals(from.Role, RoleTypes.User, StringComparison.OrdinalIgnoreCase)
+                ? from
+                : null;
         }
 
         /// <summary>

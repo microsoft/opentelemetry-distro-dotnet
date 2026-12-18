@@ -207,6 +207,55 @@ public class OutputLoggingMiddlewareTests
             .WhoseValue.Should().Be("explicit-subchannel");
     }
 
+    [TestMethod]
+    [DataRow(null, null, null, "caller-aad", "caller-aad", "Caller")]
+    [DataRow(RoleTypes.User, null, null, "caller-aad", "caller-aad", "Caller")]
+    [DataRow(RoleTypes.User, null, null, null, null, "Caller")]
+    [DataRow(RoleTypes.AgenticUser, "agent-user-id", "agent-app-id", "agent-aad", null, null)]
+    [DataRow(RoleTypes.Agent, null, null, "agent-aad", null, null)]
+    [DataRow(null, "agent-user-id", null, "agent-aad", null, null)]
+    [DataRow(RoleTypes.User, null, "agent-app-id", "agent-aad", null, null)]
+    public async Task OnTurnAsync_OutputSpanOnlyIncludesHumanSender(
+        string? role, string? agenticUserId, string? agenticAppId,
+        string? aadObjectId, string? expectedUserId, string? expectedUserName)
+    {
+        AppContext.SetSwitch(OpenTelemetryConstants.EnableOpenTelemetrySwitch, true);
+        var context = new Mock<ITurnContext>();
+        SetupTurnContext(context, from: new ChannelAccount
+        {
+            Id = "29:channel-specific-id",
+            Name = "Caller",
+            AadObjectId = aadObjectId,
+            Role = role,
+            AgenticUserId = agenticUserId,
+            AgenticAppId = agenticAppId,
+        });
+        SendActivitiesHandler? handler = null;
+        context.Setup(c => c.OnSendActivities(It.IsAny<SendActivitiesHandler>()))
+            .Callback<SendActivitiesHandler>(h => handler = h)
+            .Returns(context.Object);
+        DiagnosticsActivity? outputSpan = null;
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OpenTelemetryConstants.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity => outputSpan = activity,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        await new OutputLoggingMiddleware().OnTurnAsync(context.Object, _ => Task.CompletedTask);
+        handler.Should().NotBeNull();
+        await handler!(context.Object,
+            new List<IActivity> { new Microsoft.Agents.Core.Models.Activity { Type = ActivityTypes.Message, Text = "Reply" } },
+            () => Task.FromResult(Array.Empty<ResourceResponse>()));
+
+        outputSpan.Should().NotBeNull();
+        outputSpan!.GetTagItem(OpenTelemetryConstants.UserIdKey).Should().Be(expectedUserId);
+        outputSpan.GetTagItem(OpenTelemetryConstants.UserNameKey).Should().Be(expectedUserName);
+        outputSpan.GetTagItem(OpenTelemetryConstants.UserEmailKey).Should().BeNull();
+        outputSpan.GetTagItem(OpenTelemetryConstants.GenAiAgentIdKey).Should().Be("agent-id");
+    }
+
     private static ITurnContext CreateTurnContext()
     {
         var mockTurnContext = new Mock<ITurnContext>();
@@ -214,12 +263,12 @@ public class OutputLoggingMiddlewareTests
         return mockTurnContext.Object;
     }
 
-    private static void SetupTurnContext(Mock<ITurnContext> mockTurnContext, string? subChannel = null, object? channelData = null)
+    private static void SetupTurnContext(Mock<ITurnContext> mockTurnContext, string? subChannel = null, object? channelData = null, ChannelAccount? from = null)
     {
         var mockActivity = new Mock<IActivity>();
         mockActivity.Setup(a => a.Type).Returns("message");
         mockActivity.Setup(a => a.Text).Returns("Hello");
-        mockActivity.Setup(a => a.From).Returns(new ChannelAccount
+        mockActivity.Setup(a => a.From).Returns(from ?? new ChannelAccount
         {
             Id = "caller-id",
             Name = "Caller",
