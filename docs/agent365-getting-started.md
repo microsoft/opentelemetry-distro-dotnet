@@ -563,7 +563,7 @@ public class MyAgent : AgentApplication
 
 ## Manual instrumentation
 
-Use Agent 365 observability scopes to capture detailed telemetry about your agent's internal operations. The SDK provides four scopes: `InvokeAgentScope`, `ExecuteToolScope`, `InferenceScope`, and `OutputScope`.
+Use Agent 365 observability scopes to capture detailed telemetry about your agent's internal operations. Alongside the GenAI scopes `InvokeAgentScope`, `ExecuteToolScope`, `InferenceScope`, `OutputScope`, and `ApplyGuardrailScope`, use `CustomSpanScope` for application-defined operations.
 
 > **Important:** For successful store validation, your agent **must** implement `InvokeAgentScope`, `InferenceScope`, and `ExecuteToolScope`. These three scopes are required for publishing.
 
@@ -855,6 +855,42 @@ using var scope = OutputScope.Start(
     spanDetails: new SpanDetails(parentContext: parentContext));
 // Output messages are recorded automatically from the response
 ```
+
+### Custom operations (`CustomSpanScope`)
+
+Use `CustomSpanScope` to export application-defined spans through the Agent365 pipeline without classifying them as a GenAI operation:
+
+```csharp
+using Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts;
+using Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes;
+
+using var scope = CustomSpanScope.Start(
+    new CustomSpanDetails("ValidateOrder"),
+    agentDetails: agentDetails,
+    request: request);
+
+scope.RecordAttributes(new Dictionary<string, object?>
+{
+    ["order.id"] = orderId,
+    ["validation.result"] = "passed"
+});
+```
+
+The span name remains `ValidateOrder`. The SDK sets `microsoft.a365.custom.operation.name` to `A365CustomSpan-ValidateOrder` before the span starts; it does not set or overwrite `gen_ai.operation.name`. This marker and the `Agent365Sdk` activity source allow the span through the baggage processor and both Agent365 export filters. Merely prefixing an ordinary span's name does not opt it in.
+
+Custom spans use `ActivityKind.Internal` by default, inherit the current parent, and end when the scope is disposed. Use `SpanDetails` to override the kind, parent context, start/end times, or links. `RecordError`, `RecordCancellation`, `RecordAttributes`, and `GetActivityContext` work as with the other scopes. Custom spans do not emit `gen_ai.client.operation.duration` metrics.
+
+By default, the existing activity processor copies the supported Agent365 baggage attributes, including registered custom baggage attributes, onto the span. Explicit `AgentDetails` and `Request` values take precedence. Both are optional when baggage already supplies the required context.
+
+To disable baggage-to-attribute enrichment for one custom span:
+
+```csharp
+using var scope = CustomSpanScope.Start(
+    new CustomSpanDetails("ValidateOrder", enrichWithBaggage: false),
+    agentDetails: agentDetails);
+```
+
+This setting affects only that custom span, not its children, other scope types, or trace-context propagation. SDK metadata and the custom-operation marker remain present. A tenant ID and an agent ID (or agent platform ID) are still required for export; supply them explicitly when enrichment is disabled. The setting does not remove baggage already propagated by the application and is not a baggage-propagation privacy switch.
 
 ## Environment variables
 

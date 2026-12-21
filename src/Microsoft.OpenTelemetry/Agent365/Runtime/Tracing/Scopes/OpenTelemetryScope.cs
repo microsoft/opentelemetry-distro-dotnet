@@ -27,6 +27,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes
         private readonly Activity? activity;
         private readonly Stopwatch? duration;
         private readonly TagList commonTags;
+        private readonly bool recordGenAiDuration;
         private DateTimeOffset? customStartTime;
         private DateTimeOffset? customEndTime;
 
@@ -52,7 +53,43 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes
             Request? request,
             SpanDetails? spanDetails = null,
             UserDetails? userDetails = null)
+            : this(operationName, activityName, agentDetails, request, spanDetails, userDetails, null)
         {
+        }
+
+        /// <summary>
+        /// Initializes a custom tracing scope with its eligibility and enrichment settings available before OnStart.
+        /// </summary>
+        /// <param name="details">The custom span configuration.</param>
+        /// <param name="agentDetails">Optional explicit agent and tenant identity.</param>
+        /// <param name="request">Optional explicit request context.</param>
+        /// <param name="spanDetails">Optional parent context, timing, kind, and links.</param>
+        private protected OpenTelemetryScope(
+            CustomSpanDetails details,
+            AgentDetails? agentDetails,
+            Request? request,
+            SpanDetails? spanDetails)
+            : this(
+                null,
+                details?.OperationName ?? throw new ArgumentNullException(nameof(details)),
+                agentDetails,
+                request,
+                new SpanDetails(spanDetails?.SpanKind ?? ActivityKind.Internal, spanDetails?.ParentContext, spanDetails?.StartTime, spanDetails?.EndTime, spanDetails?.SpanLinks),
+                null,
+                details)
+        {
+        }
+
+        private OpenTelemetryScope(
+            string? operationName,
+            string activityName,
+            AgentDetails? agentDetails,
+            Request? request,
+            SpanDetails? spanDetails,
+            UserDetails? userDetails,
+            CustomSpanDetails? customSpanDetails)
+        {
+            recordGenAiDuration = customSpanDetails == null;
             var kind = spanDetails?.SpanKind ?? ActivityKind.Client;
             var parentContext = spanDetails?.ParentContext;
             var startTime = spanDetails?.StartTime;
@@ -70,14 +107,22 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes
                 activity?.SetStartTime(startTime.Value.UtcDateTime);
             }
 
-            commonTags = new TagList
-                {
-                    { GenAiOperationNameKey, operationName },
-                };
+            commonTags = new TagList();
+            if (operationName != null)
+            {
+                commonTags.Add(GenAiOperationNameKey, operationName);
+            }
 
             foreach (var kv in commonTags)
             {
                 activity?.SetTag(kv.Key, kv.Value);
+            }
+
+            if (customSpanDetails != null)
+            {
+                activity?.SetTag(CustomOperationNameKey, CustomOperationNamePrefix + customSpanDetails.OperationName);
+                // Custom properties stay local and are not inherited by child activities or exported as attributes.
+                activity?.SetCustomProperty(CustomOperationNameKey, customSpanDetails);
             }
 
             if (agentDetails != null)
@@ -205,7 +250,10 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes
                 durationSeconds = duration?.Elapsed.TotalSeconds ?? 0;
             }
 
-            Duration.Record(durationSeconds, finalTags);
+            if (recordGenAiDuration)
+            {
+                Duration.Record(durationSeconds, finalTags);
+            }
         }
 
         /// <summary>

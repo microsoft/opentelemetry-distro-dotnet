@@ -20,6 +20,8 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes
         public const string SessionIdKey = "microsoft.session.id";
         public const string SessionDescriptionKey = "microsoft.session.description";
         public const string TenantIdKey = "microsoft.tenant.id";
+        public const string CustomOperationNameKey = "microsoft.a365.custom.operation.name";
+        public const string CustomOperationNamePrefix = "A365CustomSpan-";
 
         /// <summary>
         /// Reserved baggage entry that holds the comma-separated list of custom baggage keys
