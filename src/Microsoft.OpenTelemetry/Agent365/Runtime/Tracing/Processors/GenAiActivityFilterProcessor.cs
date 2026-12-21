@@ -3,20 +3,20 @@
 
 namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
 {
+    using Microsoft.Agents.A365.Observability.Runtime.Common;
     using Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes;
     using global::OpenTelemetry;
     using System;
     using System.Diagnostics;
 
     /// <summary>
-    /// A composite processor that filters activities, forwarding only genAI spans
-    /// (those with a recognized <c>gen_ai.operation.name</c>) to the wrapped inner processor.
-    /// Non-genAI activities are silently dropped before reaching the inner processor.
+    /// A composite processor that forwards recognized GenAI spans and explicitly marked
+    /// Agent365 custom spans to the wrapped inner processor. Other activities are dropped.
     /// </summary>
     /// <remarks>
     /// This processor is designed to wrap a <see cref="BatchActivityExportProcessor"/> or
     /// <see cref="BatchActivityExportProcessorAsync"/> so that the exporter only receives
-    /// genAI spans without needing its own filtering logic.
+    /// supported Agent365 spans.
     /// </remarks>
     public sealed class GenAiActivityFilterProcessor : BaseProcessor<Activity>
     {
@@ -25,7 +25,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
         /// <summary>
         /// Initializes a new instance of the <see cref="GenAiActivityFilterProcessor"/> class.
         /// </summary>
-        /// <param name="inner">The inner processor that receives only genAI activities.</param>
+        /// <param name="inner">The inner processor that receives only supported Agent365 activities.</param>
         public GenAiActivityFilterProcessor(BaseProcessor<Activity> inner)
         {
             _inner = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -34,7 +34,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
         /// <inheritdoc/>
         public override void OnEnd(Activity data)
         {
-            if (IsGenAiActivity(data))
+            if (IsSupportedActivity(data))
             {
                 _inner.OnEnd(data);
             }
@@ -63,8 +63,13 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
             base.Dispose(disposing);
         }
 
-        private static bool IsGenAiActivity(Activity activity)
+        private static bool IsSupportedActivity(Activity activity)
         {
+            if (activity.IsAgent365CustomSpan())
+            {
+                return true;
+            }
+
             var operationName = activity.GetTagItem(OpenTelemetryConstants.GenAiOperationNameKey) as string;
             if (string.IsNullOrEmpty(operationName))
             {

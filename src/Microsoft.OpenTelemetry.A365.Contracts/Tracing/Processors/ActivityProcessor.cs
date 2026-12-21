@@ -3,6 +3,7 @@
 namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
 {
     using Microsoft.Agents.A365.Observability.Runtime.Common;
+    using Microsoft.Agents.A365.Observability.Runtime.Tracing.Contracts;
     using Microsoft.Agents.A365.Observability.Runtime.Tracing.Scopes;
     using global::OpenTelemetry;
     using System;
@@ -56,15 +57,18 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
         /// Called when an activity starts, adds tags for attributes listed in AttributeKeys,
         /// plus any custom baggage keys (set via <c>BaggageBuilder.CustomAttribute</c>) that are
         /// recorded in the <c>_internal.custom_keys</c> baggage entry. Any span with an
-        /// allowlisted <c>gen_ai.operation.name</c> tag is processed; all other activities pass
-        /// through unmodified. Tags already set directly on the span take precedence over baggage.
+        /// allowlisted <c>gen_ai.operation.name</c> tag or an Agent365 custom-operation marker is processed.
+        /// Custom spans can opt out of baggage enrichment. All other activities pass through unmodified.
+        /// Tags already set directly on the span take precedence over baggage.
         /// </summary>
         /// <param name="activity">The activity that is starting.</param>
         public override void OnStart(Activity activity)
         {
             var operationName = activity.GetTagItem(OpenTelemetryConstants.GenAiOperationNameKey) as string;
-            if (string.IsNullOrEmpty(operationName) ||
-                !OpenTelemetryConstants.GenAiOperationNames.Contains(operationName!))
+            var isCustomSpan = activity.IsAgent365CustomSpan();
+            if (!isCustomSpan
+                && (string.IsNullOrEmpty(operationName) ||
+                    !OpenTelemetryConstants.GenAiOperationNames.Contains(operationName!)))
             {
                 base.OnStart(activity);
                 return;
@@ -75,13 +79,21 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Processors
             activity.CoalesceTag(OpenTelemetryConstants.TelemetrySdkLanguageKey, OpenTelemetryConstants.TelemetrySdkLanguageValue);
             activity.CoalesceTag(OpenTelemetryConstants.TelemetrySdkVersionKey, OpenTelemetryConstants.TelemetrySdkVersionValue);
 
+            if (isCustomSpan
+                && activity.GetCustomProperty(OpenTelemetryConstants.CustomOperationNameKey) is CustomSpanDetails { EnrichWithBaggage: false })
+            {
+                base.OnStart(activity);
+                return;
+            }
+
             foreach (var key in AttributeKeys)
             {
                 activity.CoalesceTag(key, Baggage.Current.GetBaggage(key));
             }
 
-            if (activity.OperationName == OpenTelemetryConstants.InvokeAgentOperationName ||
-                (activity.DisplayName != null && activity.DisplayName.StartsWith(OpenTelemetryConstants.InvokeAgentOperationName)))
+            if (!isCustomSpan
+                && (activity.OperationName == OpenTelemetryConstants.InvokeAgentOperationName ||
+                    (activity.DisplayName != null && activity.DisplayName.StartsWith(OpenTelemetryConstants.InvokeAgentOperationName))))
             {
                 foreach (var key in InvokeAgentAttributeKeys)
                 {

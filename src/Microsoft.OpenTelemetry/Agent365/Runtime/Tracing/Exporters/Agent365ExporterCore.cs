@@ -101,7 +101,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
 
         /// <summary>
         /// Partitions a batch of activities by tenant and agent identity.
-        /// Only genAI activities (those with a known gen_ai.operation.name) are included.
+        /// Only recognized GenAI activities and explicitly marked Agent365 custom spans are included.
         /// </summary>
         /// <param name="batch">The collection of activities to partition.</param>
         /// <returns>
@@ -126,7 +126,7 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
 
         /// <summary>
         /// Partitions a batch of activities by tenant and agent identity.
-        /// Only genAI activities (those with a known gen_ai.operation.name) are included.
+        /// Only recognized GenAI activities and explicitly marked Agent365 custom spans are included.
         /// </summary>
         /// <param name="batch">The collection of activities to partition.</param>
         /// <returns>
@@ -737,7 +737,8 @@ namespace Microsoft.Agents.A365.Observability.Runtime.Tracing.Exporters
             if (activity is null) return AddResult.Null;
 
             var operationName = activity.GetAttributeOrBaggage(OpenTelemetryConstants.GenAiOperationNameKey);
-            if (string.IsNullOrEmpty(operationName) || !OpenTelemetryConstants.GenAiOperationNames.Contains(operationName!))
+            if (!activity.IsAgent365CustomSpan()
+                && (string.IsNullOrEmpty(operationName) || !OpenTelemetryConstants.GenAiOperationNames.Contains(operationName!)))
                 return AddResult.NonGenAI;
 
             var tenant = activity.GetAttributeOrBaggage(OpenTelemetryConstants.TenantIdKey);
